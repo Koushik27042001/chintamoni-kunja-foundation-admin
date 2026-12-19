@@ -53,19 +53,29 @@ function createHealthCheck({ connection = mongoose.connection, env = process.env
     const databaseUp = connected && await boundedCheck(
       () => connection.db.command({ ping: 1 }, { timeoutMS: timeoutMs }), timeoutMs
     );
-    const modelNames = [...new Set(Object.values(featureDefinitions).flat())];
+    const configured = name => Boolean((env[name] || '').trim());
+    const aiEnabled = configured('OPENAI_API_KEY');
+    const modelNames = [...new Set(Object.entries(featureDefinitions)
+      .filter(([name]) => name !== 'ai' || aiEnabled)
+      .flatMap(([, models]) => models))];
     const checks = Object.fromEntries(await Promise.all(modelNames.map(async name => [
       name,
       databaseUp && await boundedCheck(
         () => getModel(name).findOne({}, { _id: 1 }).maxTimeMS(timeoutMs).lean().exec(), timeoutMs
       ),
     ])));
-    const configured = name => Boolean((env[name] || '').trim());
     const features = Object.fromEntries(Object.entries(featureDefinitions).map(([name, models]) => {
+      if (name === 'ai' && !aiEnabled) {
+        return [name, {
+          endpoint: '/api/ai',
+          status: 'disabled',
+          statusCode: null,
+          message: 'Optional AI assistant is unconfigured. Checks skipped.',
+        }];
+      }
       const readable = models.every(model => checks[model]);
       const missingConfig = name === 'auth' ? !configured('JWT_SECRET')
-        : name === 'payment' ? !configured('RAZORPAY_KEY_ID') || !configured('RAZORPAY_KEY_SECRET')
-        : name === 'ai' ? !configured('OPENAI_API_KEY') : false;
+        : name === 'payment' && (!configured('RAZORPAY_KEY_ID') || !configured('RAZORPAY_KEY_SECRET'));
       return [name, {
         endpoint: `/api/${name}`,
         ...result(readable && !missingConfig, !readable
@@ -74,7 +84,8 @@ function createHealthCheck({ connection = mongoose.connection, env = process.env
             : 'Required database reads and configuration checks passed.'),
       }];
     }));
-    const healthy = databaseUp && Object.values(features).every(feature => feature.statusCode === 200);
+    const healthy = databaseUp && Object.values(features).every(feature =>
+      feature.status === 'disabled' || feature.statusCode === 200);
     return {
       status: healthy ? 'healthy' : 'unhealthy',
       statusCode: healthy ? 200 : 503,

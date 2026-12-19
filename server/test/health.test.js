@@ -25,9 +25,26 @@ test('disconnected database reports all features down without querying models', 
 test('missing configuration reports only affected features down and does not leak secrets', async () => {
   const res = await run({ env: {} });
   assert.equal(res.statusCode, 503);
-  for (const name of ['auth', 'payment', 'ai']) assert.equal(res.features[name].statusCode, 503);
+  for (const name of ['auth', 'payment']) assert.equal(res.features[name].statusCode, 503);
+  assert.equal(res.features.ai.status, 'disabled');
   assert.equal(res.features.books.statusCode, 200);
   assert.ok(!JSON.stringify(res).includes('JWT_SECRET'));
+});
+
+test('missing or blank AI key skips AI-only reads and keeps the service healthy', async () => {
+  for (const key of [undefined, '  ']) {
+    const reads = new Set();
+    const res = await run({
+      env: { ...env, OPENAI_API_KEY: key },
+      getModel(name) { reads.add(name); return getModel(); },
+    });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.status, 'healthy');
+    assert.equal(res.features.ai.status, 'disabled');
+    assert.equal(reads.has('AIConversation'), false);
+    assert.equal(reads.has('AIInsight'), false);
+    assert.ok(reads.has('Book'));
+  }
 });
 
 test('failed collection read affects its dependent features without leaking driver errors', async () => {
