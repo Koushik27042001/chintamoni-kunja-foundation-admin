@@ -7,7 +7,7 @@ const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password || Buffer.byteLength(password) > 72) {
       return res.status(400).json({
         success: false,
         message: 'Please provide both email and password.',
@@ -17,6 +17,10 @@ const login = async (req, res) => {
     const trimmedEmail = email.toLowerCase().trim();
     const envAdminEmail = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();
     const envAdminPassword = process.env.ADMIN_PASSWORD || '';
+
+    if (password === 'Chintamoni@2026') {
+      return res.status(401).json({ success: false, message: 'Invalid credentials.' });
+    }
 
     // Check user in database
     let user = await User.findOne({ email: trimmedEmail }).select('+password');
@@ -33,7 +37,7 @@ const login = async (req, res) => {
       } else {
         return res.status(401).json({
           success: false,
-          message: 'Invalid credentials. User not found.',
+          message: 'Invalid credentials.',
         });
       }
     } else {
@@ -47,10 +51,14 @@ const login = async (req, res) => {
         } else {
           return res.status(401).json({
             success: false,
-            message: 'Invalid credentials. Password incorrect.',
+            message: 'Invalid credentials.',
           });
         }
       }
+    }
+
+    if (!['admin', 'superadmin'].includes(user.role)) {
+      return res.status(403).json({ success: false, message: 'Administrator access is required.' });
     }
 
     // Update last login
@@ -77,7 +85,7 @@ const login = async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: error.message || 'Server error during login.',
+      message: 'Server error during login.',
     });
   }
 };
@@ -122,59 +130,8 @@ const refreshToken = async (req, res) => {
   }
 };
 
-// @desc    Initial admin registration or auto-setup
-// @route   POST /api/auth/init
-const seedAdmin = async (req, res) => {
-  try {
-    const adminCount = await User.countDocuments({ role: 'admin' });
-    if (adminCount > 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Admin account already initialized.',
-      });
-    }
-
-    const { name, email, password } = req.body;
-
-    const adminEmail = (email || process.env.ADMIN_EMAIL || '').toLowerCase().trim();
-    const adminPassword = password || process.env.ADMIN_PASSWORD;
-
-    if (!adminEmail || !adminPassword) {
-      return res.status(400).json({
-        success: false,
-        message: 'Admin email and password are required',
-      });
-    }
-
-    const admin = await User.create({
-      name: name || process.env.ADMIN_NAME || 'Admin',
-      email: adminEmail,
-      password: adminPassword,
-      role: 'admin',
-    });
-
-    const token = generateToken(admin);
-
-    res.status(201).json({
-      success: true,
-      token,
-      user: {
-        id: admin._id,
-        name: admin.name,
-        email: admin.email,
-        role: admin.role,
-      },
-      message: 'Initial admin created successfully.',
-    });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-};
-
 module.exports = {
   login,
   getMe,
   refreshToken,
-  seedAdmin,
 };
-

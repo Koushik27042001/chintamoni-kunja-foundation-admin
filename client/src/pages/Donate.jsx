@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import {
   HeartHandshake,
@@ -18,6 +18,8 @@ import {
   getPaymentConfigAPI,
   createPaymentOrderAPI,
   verifyPaymentAPI,
+  getPaymentStatusAPI,
+  getAuthToken,
 } from '../services/api'
 
 // Helper to load Razorpay checkout script dynamically
@@ -36,6 +38,15 @@ function loadRazorpayScript() {
   })
 }
 
+const pendingKey = 'ckf_pending_razorpay_order'
+
+function rememberOrder(id) {
+  try {
+    if (id) sessionStorage.setItem(pendingKey, id)
+    else sessionStorage.removeItem(pendingKey)
+  } catch { /* Checkout still works when browser storage is unavailable. */ }
+}
+
 export default function Donate() {
   const [selectedAmount, setSelectedAmount] = useState('1001')
   const [customAmount, setCustomAmount] = useState('')
@@ -50,9 +61,18 @@ export default function Donate() {
 
   // UI state
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isCheckingPayment, setIsCheckingPayment] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [gatewayConfig, setGatewayConfig] = useState({ enabled: false, keyId: '' })
   const [successDonation, setSuccessDonation] = useState(null)
+
+  const checkout = useRef(null)
+  const [pending, setPending] = useState(() => {
+    try {
+      const id = sessionStorage.getItem(pendingKey)
+      return id && getAuthToken() ? { id } : null
+    } catch { return null }
+  })
 
   const amounts = ['501', '1001', '2501', '5001', '11000', '21000']
   const sevaOptions = [
@@ -92,9 +112,75 @@ export default function Donate() {
 
   const finalAmount = customAmount ? parseFloat(customAmount) : parseFloat(selectedAmount)
 
+  const finishPayment = useCallback((order, donation) => {
+    if (checkout.current !== order || donation?.status !== 'Completed' ||
+        donation.razorpayOrderId !== order.id) return
+    checkout.current = null
+    rememberOrder(null)
+    setPending(null)
+    setSuccessDonation(donation)
+    setErrorMsg('')
+    setIsCheckingPayment(false)
+    setIsSubmitting(false)
+    order.modal?.close?.()
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [])
+
+  // QR checkout can disappear without a callback. Watch the order independently.
+  useEffect(() => {
+    if (!pending) return
+    const order = pending
+    checkout.current = order
+    const deadline = Date.now() + 5 * 60_000
+    let timer
+    let stopped = false
+    let busy = false
+    setIsCheckingPayment(true)
+    setIsSubmitting(true)
+
+    async function check() {
+      if (busy || stopped || checkout.current !== order) return
+      clearTimeout(timer)
+      busy = true
+      try {
+        const result = await getPaymentStatusAPI({ orderId: order.id })
+        if (!stopped && result.status === 'Completed') finishPayment(order, result.donation)
+      } catch { /* Retry temporary network and gateway errors. */ }
+      busy = false
+      if (stopped || checkout.current !== order) return
+      if (Date.now() >= deadline) {
+        setIsCheckingPayment(false)
+        setIsSubmitting(false)
+        return
+      }
+      timer = setTimeout(check, 5000)
+    }
+
+    order.check = check
+    timer = setTimeout(check, order.modal ? 5000 : 0)
+    window.addEventListener('focus', check)
+    window.addEventListener('online', check)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+      if (checkout.current === order) checkout.current = null
+      window.removeEventListener('focus', check)
+      window.removeEventListener('online', check)
+    }
+  }, [pending, finishPayment])
+
+  function clearUnpaidOrder() {
+    checkout.current = null
+    rememberOrder(null)
+    setPending(null)
+    setIsCheckingPayment(false)
+    setIsSubmitting(false)
+  }
+
   // Handle Razorpay Online Checkout
   const handleRazorpayPayment = async (e) => {
     e.preventDefault()
+    if (!getAuthToken() || pending || isSubmitting) return
     setErrorMsg('')
 
     if (!donorName.trim()) {
@@ -141,6 +227,7 @@ export default function Donate() {
       const keyId = (orderData.keyId || gatewayConfig.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID || '').trim()
 
       // Step 2: Configure Razorpay Checkout modal
+      const order = { id: orderData.order.id }
       const options = {
         key: keyId,
         amount: orderData.order.amount,
@@ -163,55 +250,29 @@ export default function Donate() {
           color: '#971515',
         },
         handler: async function (response) {
-          setIsSubmitting(true)
+          if (checkout.current !== order) return
           try {
-            // Step 3: Backend HMAC SHA-256 verification & receipt issuance
-            const verificationPayload = {
-              razorpay_order_id: response.razorpay_order_id,
+            const result = await verifyPaymentAPI({
+              razorpay_order_id: order.id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
-              donorName: donorName.trim(),
-              email: email.trim(),
-              mobile: mobile.trim(),
-              pan: pan.trim().toUpperCase(),
-              address: address.trim(),
-              purpose: sevaType,
-              amount: finalAmount,
-            }
-
-            const verificationResult = await verifyPaymentAPI(verificationPayload)
-
-            if (verificationResult.success && verificationResult.donation) {
-              setSuccessDonation(verificationResult.donation)
-              window.scrollTo({ top: 0, behavior: 'smooth' })
-            } else {
-              throw new Error(verificationResult.message || 'Payment signature could not be verified.')
-            }
-          } catch (verifyErr) {
-            setErrorMsg(
-              verifyErr.message ||
-                'Payment verification failed. If money was debited, our desk will verify and issue your receipt manually.'
-            )
-          } finally {
-            setIsSubmitting(false)
-          }
+            })
+            if (result.success) finishPayment(order, result.donation)
+          } catch { /* The order status endpoint can still confirm capture. */ }
+          order.check?.()
         },
-        modal: {
-          ondismiss: function () {
-            setIsSubmitting(false)
-          },
-        },
+        modal: { ondismiss: () => order.check?.() },
       }
 
       const rzp = new window.Razorpay(options)
-      rzp.on('payment.failed', function (response) {
-        setIsSubmitting(false)
-        setErrorMsg(
-          `Payment uncompleted: ${response.error?.description || response.error?.reason || 'Transaction cancelled'}`
-        )
-      })
+      order.modal = rzp
+      rzp.on('payment.failed', () => order.check?.())
+      checkout.current = order
+      rememberOrder(order.id)
+      setPending(order)
       rzp.open()
     } catch (err) {
+      clearUnpaidOrder()
       setIsSubmitting(false)
       setErrorMsg(
         err.message ||
@@ -364,6 +425,8 @@ export default function Donate() {
               </div>
             </div>
           </div>
+        ) : !getAuthToken() ? (
+          <p className="rounded-3xl border border-[#EDE0C9] bg-white p-6">Please use the bank transfer or UPI details below to donate.</p>
         ) : (
           <form
             onSubmit={handleRazorpayPayment}
@@ -527,17 +590,31 @@ export default function Donate() {
               </div>
             )}
 
+            {pending && (
+              <div role="status" className="mb-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
+                <p>{isCheckingPayment ? 'Checking payment with Razorpay...' : 'Payment confirmation is still pending.'}</p>
+                <p>If money was debited, do not pay again. Keep this order ID for support: {pending.id}</p>
+                {!isCheckingPayment && (
+                  <button type="button" className="mr-4 mt-3 underline"
+                    onClick={() => setPending({ id: pending.id })}>Check payment again</button>
+                )}
+                <button type="button" className="mt-3 underline" onClick={clearUnpaidOrder}>
+                  I cancelled and no money was debited
+                </button>
+              </div>
+            )}
+
             {/* Primary Action Button: Razorpay Checkout */}
             <div className="mb-8 text-center">
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || Boolean(pending)}
                 className="w-full sm:w-auto min-w-[320px] inline-flex items-center justify-center gap-3 rounded-full bg-gradient-to-r from-[#971515] via-[#A81E1E] to-[#971515] px-8 py-4 font-serif text-lg font-bold text-white shadow-xl hover:from-[#7E1111] hover:to-[#7E1111] transition-all disabled:opacity-60"
               >
                 {isSubmitting ? (
                   <>
                     <Loader2 size={20} className="animate-spin" />
-                    Connecting to Payment Gateway...
+                    {isCheckingPayment ? 'Checking payment status...' : 'Connecting to Payment Gateway...'}
                   </>
                 ) : (
                   <>

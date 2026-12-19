@@ -4,15 +4,12 @@ const {
   login,
   getMe,
   refreshToken,
-  seedAdmin,
 } = require('../controllers/authController');
-const { protect } = require('../middleware/authMiddleware');
 const { authRateLimiter } = require('../middleware/rateLimiter');
 
 router.post('/login', authRateLimiter, login);
-router.post('/init', seedAdmin);
-router.get('/me', protect, getMe);
-router.post('/refresh', protect, refreshToken);
+router.get('/me', getMe);
+router.post('/refresh', refreshToken);
 
 module.exports = router;
 

@@ -9,10 +9,7 @@ const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes lockout
 const WINDOW_DURATION_MS = 15 * 60 * 1000; // 15 minutes window
 
 const authRateLimiter = (req, res, next) => {
-  const clientIp =
-    (req.headers['x-forwarded-for'] && req.headers['x-forwarded-for'].split(',')[0].trim()) ||
-    req.socket.remoteAddress ||
-    '127.0.0.1';
+  const clientIp = req.ip;
   const now = Date.now();
 
   const record = loginAttempts.get(clientIp);

@@ -16,7 +16,11 @@ function getNormalizedApiBase() {
   return envUrl || '/api';
 }
 
-const API_BASE = getNormalizedApiBase();
+export const API_BASE = getNormalizedApiBase();
+
+for (const key of ['ckf_receipts', 'ckf_agents', 'ckf_contacts']) {
+  localStorage.removeItem(key);
+}
 
 /* ==================================================================
    JWT Authentication & Expiry Handling
@@ -67,7 +71,7 @@ export async function authFetch(url, options = {}) {
 
   // Handle Token Expiry / 401 Unauthorized globally
   if (response.status === 401) {
-    const data = await response.json().catch(() => ({}));
+    const data = await response.clone().json().catch(() => ({}));
     if (data.code === 'TOKEN_EXPIRED' || data.code === 'TOKEN_INVALID' || data.code === 'NO_TOKEN') {
       localStorage.removeItem('ckf_admin_token');
       localStorage.removeItem('ckf_admin_user');
@@ -483,7 +487,7 @@ export async function checkServerStatus() {
 ================================================================== */
 export async function getMembersAPI() {
   try {
-    const res = await fetch(`${API_BASE}/members`, { signal: AbortSignal.timeout(15000) });
+    const res = await authFetch(`${API_BASE}/members`, { signal: AbortSignal.timeout(15000) });
     if (res.ok) {
       const json = await res.json();
       if (Array.isArray(json.data)) {
@@ -498,7 +502,7 @@ export async function getMembersAPI() {
 
 export async function createMemberAPI(member) {
   try {
-    const res = await fetch(`${API_BASE}/members`, {
+    const res = await authFetch(`${API_BASE}/members`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(member),
@@ -509,13 +513,12 @@ export async function createMemberAPI(member) {
       return json.data;
     }
   } catch (e) {}
-  // local fallback
-  return member;
+  return null;
 }
 
 export async function bulkCreateMembersAPI(membersList) {
   try {
-    const res = await fetch(`${API_BASE}/members/bulk`, {
+    const res = await authFetch(`${API_BASE}/members/bulk`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ members: membersList }),
@@ -531,7 +534,7 @@ export async function bulkCreateMembersAPI(membersList) {
 
 export async function bulkDeleteMembersAPI(ids) {
   try {
-    const res = await fetch(`${API_BASE}/members/bulk-delete`, {
+    const res = await authFetch(`${API_BASE}/members/bulk-delete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ids }),
@@ -541,7 +544,7 @@ export async function bulkDeleteMembersAPI(ids) {
       return await res.json();
     }
   } catch (e) {}
-  return { success: true, deletedCount: ids.length };
+  return { success: false };
 }
 
 /* ==================================================================
@@ -549,22 +552,20 @@ export async function bulkDeleteMembersAPI(ids) {
 ================================================================== */
 export async function getDonationsAPI() {
   try {
-    const res = await fetch(`${API_BASE}/donations`, { signal: AbortSignal.timeout(15000) });
+    const res = await authFetch(`${API_BASE}/donations`, { signal: AbortSignal.timeout(15000) });
     if (res.ok) {
       const json = await res.json();
       if (json.data && json.data.length > 0) {
-        localStorage.setItem("ckf_receipts", JSON.stringify(json.data));
         return json.data;
       }
     }
   } catch (e) {}
-  const saved = localStorage.getItem("ckf_receipts");
-  return saved ? JSON.parse(saved) : INITIAL_RECEIPTS;
+  return [];
 }
 
 export async function createDonationAPI(donation) {
   try {
-    const res = await fetch(`${API_BASE}/donations`, {
+    const res = await authFetch(`${API_BASE}/donations`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(donation),
@@ -575,7 +576,7 @@ export async function createDonationAPI(donation) {
       return json.data;
     }
   } catch (e) {}
-  return donation;
+  return null;
 }
 
 /* ==================================================================
@@ -583,22 +584,20 @@ export async function createDonationAPI(donation) {
 ================================================================== */
 export async function getAgentsAPI() {
   try {
-    const res = await fetch(`${API_BASE}/agents`, { signal: AbortSignal.timeout(15000) });
+    const res = await authFetch(`${API_BASE}/agents`, { signal: AbortSignal.timeout(15000) });
     if (res.ok) {
       const json = await res.json();
       if (json.data && json.data.length > 0) {
-        localStorage.setItem("ckf_agents", JSON.stringify(json.data));
         return json.data;
       }
     }
   } catch (e) {}
-  const saved = localStorage.getItem("ckf_agents");
-  return saved ? JSON.parse(saved) : INITIAL_AGENTS;
+  return [];
 }
 
 export async function settleAgentAPI(agentCode) {
   try {
-    const res = await fetch(`${API_BASE}/agents/${agentCode}/settle`, {
+    const res = await authFetch(`${API_BASE}/agents/${agentCode}/settle`, {
       method: 'POST',
       signal: AbortSignal.timeout(12000),
     });
@@ -606,7 +605,7 @@ export async function settleAgentAPI(agentCode) {
       return await res.json();
     }
   } catch (e) {}
-  return { success: true };
+  return { success: false };
 }
 
 /* ==================================================================
@@ -629,7 +628,7 @@ export async function getEventsAPI() {
 
 export async function createEventAPI(event) {
   try {
-    const res = await fetch(`${API_BASE}/events`, {
+    const res = await authFetch(`${API_BASE}/events`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(event),
@@ -640,13 +639,16 @@ export async function createEventAPI(event) {
       return json.data;
     }
   } catch (e) {}
-  return { ...event, _id: `evt-${Date.now()}` };
+  return null;
 }
 
 export async function deleteEventAPI(id) {
   try {
-    await fetch(`${API_BASE}/events/${id}`, { method: 'DELETE', signal: AbortSignal.timeout(12000) });
-  } catch (e) {}
+    const res = await authFetch(`${API_BASE}/events/${id}`, { method: 'DELETE', signal: AbortSignal.timeout(12000) });
+    if (!res.ok) return { success: false };
+  } catch (e) {
+    return { success: false };
+  }
   return { success: true };
 }
 
@@ -671,7 +673,7 @@ export async function getBlogsAPI() {
 export async function createBlogAPI(blog) {
   let created = null;
   try {
-    const res = await fetch(`${API_BASE}/blogs`, {
+    const res = await authFetch(`${API_BASE}/blogs`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(blog),
@@ -683,29 +685,7 @@ export async function createBlogAPI(blog) {
     }
   } catch (e) {}
 
-  if (!created) {
-    const cleanSlug = (blog.slug || blog.title || "")
-      .toLowerCase()
-      .trim()
-      .replace(/[^\w\s-]/g, '')
-      .replace(/[\s_-]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-    const keywords = Array.isArray(blog.metaKeywords)
-      ? blog.metaKeywords
-      : (typeof blog.metaKeywords === 'string' && blog.metaKeywords ? blog.metaKeywords.split(',').map((k) => k.trim()) : []);
-
-    created = {
-      ...blog,
-      _id: `blg-${Date.now()}`,
-      slug: cleanSlug,
-      metaTitle: blog.metaTitle || `${blog.title} | Sri Sri Chintamoni Kunja`,
-      metaDescription: blog.metaDescription || blog.excerpt || (blog.content || "").substring(0, 160),
-      metaKeywords: keywords,
-      canonicalUrl: blog.canonicalUrl || "",
-      ogImage: blog.ogImage || blog.image || "",
-      createdAt: new Date().toISOString(),
-    };
-  }
+  if (!created) return null;
 
   try {
     const existing = JSON.parse(localStorage.getItem("ckf_blogs") || "[]");
@@ -719,8 +699,11 @@ export async function createBlogAPI(blog) {
 
 export async function deleteBlogAPI(id) {
   try {
-    await fetch(`${API_BASE}/blogs/${encodeURIComponent(id)}`, { method: 'DELETE', signal: AbortSignal.timeout(12000) });
-  } catch (e) {}
+    const res = await authFetch(`${API_BASE}/blogs/${encodeURIComponent(id)}`, { method: 'DELETE', signal: AbortSignal.timeout(12000) });
+    if (!res.ok) return { success: false };
+  } catch (e) {
+    return { success: false };
+  }
 
   try {
     const existing = JSON.parse(localStorage.getItem("ckf_blogs") || "[]");
@@ -851,7 +834,7 @@ export async function createGalleryAPI(item) {
   const deletedSet = new Set(JSON.parse(localStorage.getItem("ckf_deleted_gallery_ids") || "[]"));
 
   try {
-    const res = await fetch(`${API_BASE}/gallery`, {
+    const res = await authFetch(`${API_BASE}/gallery`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(item),
@@ -865,11 +848,8 @@ export async function createGalleryAPI(item) {
     // Resilient fallback without client console pollution
   }
 
-  if (!created) {
-    created = { ...item, _id: `gal-${Date.now()}`, createdAt: new Date().toISOString(), isDynamic: true };
-  } else {
-    created = { ...created, isDynamic: true, createdAt: created.createdAt || new Date().toISOString() };
-  }
+  if (!created) return null;
+  created = { ...created, isDynamic: true, createdAt: created.createdAt || new Date().toISOString() };
 
   try {
     // If this item was previously in deletedSet, remove from deletedSet so new upload shows
@@ -890,9 +870,10 @@ export async function createGalleryAPI(item) {
 
 export async function deleteGalleryAPI(id, title = "", src = "") {
   try {
-    await fetch(`${API_BASE}/gallery/${encodeURIComponent(id)}`, { method: 'DELETE', signal: AbortSignal.timeout(12000) });
+    const res = await authFetch(`${API_BASE}/gallery/${encodeURIComponent(id)}`, { method: 'DELETE', signal: AbortSignal.timeout(12000) });
+    if (!res.ok) return { success: false };
   } catch (e) {
-    // Resilient fallback without client console pollution
+    return { success: false };
   }
 
   try {
@@ -930,19 +911,18 @@ export async function deleteGalleryAPI(id, title = "", src = "") {
 ================================================================== */
 export async function getContactsAPI() {
   try {
-    const res = await fetch(`${API_BASE}/contact`, { signal: AbortSignal.timeout(15000) });
+    const res = await authFetch(`${API_BASE}/contact`, { signal: AbortSignal.timeout(15000) });
     if (res.ok) {
       const json = await res.json();
       return json.data || [];
     }
   } catch (e) {}
-  const saved = localStorage.getItem("ckf_contacts");
-  return saved ? JSON.parse(saved) : [];
+  return [];
 }
 
 export async function updateContactStatusAPI(id, status, replyNotes) {
   try {
-    const res = await fetch(`${API_BASE}/contact/${id}`, {
+    const res = await authFetch(`${API_BASE}/contact/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status, replyNotes }),
@@ -950,7 +930,7 @@ export async function updateContactStatusAPI(id, status, replyNotes) {
     });
     if (res.ok) return await res.json();
   } catch (e) {}
-  return { success: true };
+  return { success: false };
 }
 
 /* ==================================================================
@@ -964,7 +944,7 @@ export async function downloadDatabaseBackupAPI() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `ckf-db-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `ckf-db-backup-${new Date().toISOString().slice(0, 10)}.enc.json`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1002,7 +982,7 @@ export async function getPaymentConfigAPI() {
  * Securely create a Razorpay order on backend
  */
 export async function createPaymentOrderAPI(payload) {
-  const res = await fetch(`${API_BASE}/payment/create-order`, {
+  const res = await authFetch(`${API_BASE}/payment/create-order`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -1019,7 +999,7 @@ export async function createPaymentOrderAPI(payload) {
  * Verify Razorpay payment signature & issue official receipt
  */
 export async function verifyPaymentAPI(payload) {
-  const res = await fetch(`${API_BASE}/payment/verify`, {
+  const res = await authFetch(`${API_BASE}/payment/verify`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -1028,6 +1008,23 @@ export async function verifyPaymentAPI(payload) {
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.message || 'Payment verification failed');
+  }
+  return data;
+}
+
+/**
+ * Check Razorpay's authoritative order payment state after Checkout closes
+ */
+export async function getPaymentStatusAPI(payload) {
+  const res = await authFetch(`${API_BASE}/payment/status`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15000),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || 'Unable to check payment status');
   }
   return data;
 }

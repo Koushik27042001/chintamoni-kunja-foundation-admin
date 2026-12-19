@@ -3,26 +3,9 @@ const CollectionAgent = require('../models/CollectionAgent');
 const Event = require('../models/Event');
 const Blog = require('../models/Blog');
 const Gallery = require('../models/Gallery');
-const User = require('../models/User');
 
 const seedInitialData = async () => {
   try {
-    // 0. Seed Default Admin if empty
-    const userCount = await User.countDocuments();
-    if (userCount === 0) {
-      const adminEmail = (process.env.ADMIN_EMAIL || 'admin@chintamonikunja.org').toLowerCase().trim();
-      const adminPassword = process.env.ADMIN_PASSWORD || 'Chintamoni@2026';
-      const adminName = process.env.ADMIN_NAME || 'Sri Chintamoni Kunja Admin';
-
-      await User.create({
-        name: adminName,
-        email: adminEmail,
-        password: adminPassword,
-        role: 'admin',
-      });
-      console.log(`🌱 Seeded default administrator (${adminEmail}) from backend .env`);
-    }
-
     // 2. Seed Collection Agents if empty
     const agentCount = await CollectionAgent.countDocuments();
     if (agentCount === 0) {

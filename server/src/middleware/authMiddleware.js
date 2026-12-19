@@ -9,8 +9,6 @@ const generateToken = (user) => {
   return jwt.sign(
     {
       id: user._id,
-      email: user.email,
-      role: user.role,
     },
     process.env.JWT_SECRET,
     {
@@ -28,7 +26,7 @@ const protect = async (req, res, next) => {
   // Check Authorization header for Bearer token
   if (
     req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer')
+    (/^Bearer [^\s]+$/i).test(req.headers.authorization)
   ) {
     token = req.headers.authorization.split(' ')[1];
   }
@@ -43,7 +41,7 @@ const protect = async (req, res, next) => {
 
   try {
     // Verify token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
 
     // Fetch user and attach to request object
     const user = await User.findById(decoded.id).select('-password');
@@ -101,6 +99,7 @@ const authorize = (...roles) => {
 };
 
 module.exports = {
+  requireAdmin: (req, res, next) => protect(req, res, () => authorize('admin', 'superadmin')(req, res, next)),
   generateToken,
   protect,
   authorize,

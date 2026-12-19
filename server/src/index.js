@@ -9,6 +9,10 @@ const { checkHealth } = require('./controllers/healthController');
 // Load environment variables
 dotenv.config();
 
+if (process.env.NODE_ENV === 'production' && Buffer.byteLength(process.env.JWT_SECRET || '') < 32) {
+  throw new Error('Production requires a JWT_SECRET of at least 32 bytes.');
+}
+
 // Connect to MongoDB Atlas
 const databaseStartup = connectDB();
 
@@ -29,31 +33,17 @@ app.use(
 app.use(compression());
 
 // Production CORS Configuration
-const allowedOrigins = [
-  process.env.CLIENT_URL,
-  'http://localhost:5173',
-  'http://localhost:3000',
-  'http://localhost:4173',
-].filter(Boolean);
+const allowedOrigins = new Set([
+  ...(process.env.CLIENT_URL || '').split(',').map((origin) => origin.trim().replace(/\/$/, '')),
+  ...(process.env.NODE_ENV === 'production' ? [] : [
+    'http://localhost:5173',
+    'http://localhost:3000',
+    'http://localhost:4173',
+  ]),
+].filter(Boolean));
 
 const corsOptions = {
-  origin: (origin, callback) => {
-    // Allow requests with no origin (like mobile apps, curl, server-to-server)
-    if (!origin) return callback(null, true);
-    
-    // Check if origin matches allowed list or any Vercel deployment
-    const isAllowed =
-      allowedOrigins.includes(origin) ||
-      /\.vercel\.app$/.test(origin) ||
-      /localhost/.test(origin);
-
-    if (isAllowed) {
-      callback(null, true);
-    } else {
-      callback(null, true); // Allow during transition to prevent blocking valid requests
-    }
-  },
-  credentials: true,
+  origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)),
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
 };
@@ -62,7 +52,15 @@ app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 
 // Body Parser Middleware
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({
+  limit: '10mb',
+  verify: (req, res, buffer) => {
+    const path = req.path.replace(/\/+/g, '/');
+    if (req.method === 'POST' && /^\/(?:api\/)?payment\/webhook\/?$/i.test(path)) {
+      req.rawBody = buffer;
+    }
+  },
+}));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // NoSQL Injection Sanitizer Middleware (Strips $ operators and prohibited field paths)
@@ -112,60 +110,45 @@ const returnRoutes = require('./routes/returnRoutes');
 const settlementRoutes = require('./routes/settlementRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 
-// Mount routes on BOTH `/api/*` and direct `/*` for bulletproof compatibility
-app.use('/api/auth', authRoutes);
-app.use('/auth', authRoutes);
+const { requireAdmin } = require('./middleware/authMiddleware');
 
-app.use('/api/items', itemRoutes);
-app.use('/items', itemRoutes);
+function mountRoutes(path, router, allowPublic = () => false) {
+  const guard = (req, res, next) => {
+    if (process.env.NODE_ENV === 'production' && !req.secure) {
+      return res.status(403).json({ success: false, message: 'HTTPS is required.' });
+    }
+    if (allowPublic(req)) return next();
+    res.set('Cache-Control', 'no-store');
+    return requireAdmin(req, res, next);
+  };
 
-app.use('/api/contact', contactRoutes);
-app.use('/contact', contactRoutes);
+  app.use(['/api' + path, path], guard, router);
+}
 
-app.use('/api/members', memberRoutes);
-app.use('/members', memberRoutes);
+const matches = (req, method, path) =>
+  req.method === method && req.path.replace(/\/$/, '').toLowerCase() === path;
+const publicRead = (req) => req.method === 'GET' || req.method === 'HEAD';
 
-app.use('/api/donations', donationRoutes);
-app.use('/donations', donationRoutes);
-
-app.use('/api/payment', paymentRoutes);
-app.use('/payment', paymentRoutes);
-
-app.use('/api/devotees', devoteeRoutes);
-app.use('/devotees', devoteeRoutes);
-
-app.use('/api/batches', batchRoutes);
-app.use('/batches', batchRoutes);
-
-app.use('/api/books', bookRoutes);
-app.use('/books', bookRoutes);
-
-app.use('/api/dispatch', dispatchRoutes);
-app.use('/dispatch', dispatchRoutes);
-
-app.use('/api/returns', returnRoutes);
-app.use('/returns', returnRoutes);
-
-app.use('/api/settlements', settlementRoutes);
-app.use('/settlements', settlementRoutes);
-
-app.use('/api/ai', aiRoutes);
-app.use('/ai', aiRoutes);
-
-app.use('/api/agents', agentRoutes);
-app.use('/agents', agentRoutes);
-
-app.use('/api/events', eventRoutes);
-app.use('/events', eventRoutes);
-
-app.use('/api/blogs', blogRoutes);
-app.use('/blogs', blogRoutes);
-
-app.use('/api/gallery', galleryRoutes);
-app.use('/gallery', galleryRoutes);
-
-app.use('/api/backup', backupRoutes);
-app.use('/backup', backupRoutes);
+mountRoutes('/auth', authRoutes, (req) => matches(req, 'POST', '/login'));
+mountRoutes('/items', itemRoutes);
+mountRoutes('/contact', contactRoutes);
+mountRoutes('/members', memberRoutes);
+mountRoutes('/donations', donationRoutes);
+mountRoutes('/payment', paymentRoutes, (req) =>
+  matches(req, 'GET', '/config') || matches(req, 'POST', '/webhook')
+);
+mountRoutes('/devotees', devoteeRoutes);
+mountRoutes('/batches', batchRoutes);
+mountRoutes('/books', bookRoutes);
+mountRoutes('/dispatch', dispatchRoutes);
+mountRoutes('/returns', returnRoutes);
+mountRoutes('/settlements', settlementRoutes);
+mountRoutes('/ai', aiRoutes);
+mountRoutes('/agents', agentRoutes);
+mountRoutes('/events', eventRoutes, publicRead);
+mountRoutes('/blogs', blogRoutes, publicRead);
+mountRoutes('/gallery', galleryRoutes, publicRead);
+mountRoutes('/backup', backupRoutes);
 
 // Welcome Root Route
 app.get('/', (req, res) => {
@@ -191,7 +174,7 @@ app.use((err, req, res, next) => {
   
   res.status(statusCode).json({
     success: false,
-    message: err.message || 'Internal Server Error',
+    message: process.env.NODE_ENV === 'production' ? 'Request could not be processed.' : err.message,
     ...(process.env.NODE_ENV !== 'production' && { stack: err.stack }),
   });
 });

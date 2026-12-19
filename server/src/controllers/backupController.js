@@ -1,3 +1,4 @@
+const { encryptBackup, readBackupKey } = require('../utils/backupEncryption');
 const Member = require('../models/Member');
 const Donation = require('../models/Donation');
 const CollectionAgent = require('../models/CollectionAgent');
@@ -13,6 +14,7 @@ const User = require('../models/User');
 // @access  Private (Admin Only)
 const downloadBackup = async (req, res) => {
   try {
+    const key = readBackupKey();
     const [members, donations, agents, events, blogs, gallery, contacts, items, users] = await Promise.all([
       Member.find().lean(),
       Donation.find().lean(),
@@ -57,12 +59,12 @@ const downloadBackup = async (req, res) => {
       },
     };
 
-    const filename = `ckf-db-backup-${timestamp}.json`;
+    const filename = `ckf-db-backup-${timestamp}.enc.json`;
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    return res.status(200).send(JSON.stringify(backupData, null, 2));
+    return res.status(200).send(encryptBackup(backupData, key));
   } catch (error) {
-    return res.status(500).json({ success: false, message: `Backup generation failed: ${error.message}` });
+    return res.status(500).json({ success: false, message: 'Could not generate encrypted backup.' });
   }
 };
 

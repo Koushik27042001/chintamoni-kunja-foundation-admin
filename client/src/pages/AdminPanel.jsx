@@ -111,8 +111,6 @@ import {
   getContactsAPI,
   updateContactStatusAPI,
   downloadDatabaseBackupAPI,
-  INITIAL_AGENTS,
-  INITIAL_RECEIPTS,
   INITIAL_EVENTS,
   INITIAL_BLOGS,
   INITIAL_GALLERY,
@@ -357,8 +355,8 @@ export default function AdminPanel() {
 
   // Core Data States
   const [members, setMembers] = useState([]);
-  const [receipts, setReceipts] = useState(INITIAL_RECEIPTS);
-  const [agents, setAgents] = useState(INITIAL_AGENTS);
+  const [receipts, setReceipts] = useState([]);
+  const [agents, setAgents] = useState([]);
   const [events, setEvents] = useState(INITIAL_EVENTS);
   const [blogs, setBlogs] = useState(INITIAL_BLOGS);
   const [gallery, setGallery] = useState(INITIAL_GALLERY);
@@ -578,8 +576,16 @@ export default function AdminPanel() {
     return () => window.removeEventListener("ckf_auth_expired", handleAuthExpired);
   }, []);
 
-  // Load all initial data from API or localStorage
+  // Load admin data once a session is available.
   useEffect(() => {
+    if (!isAuthenticated) {
+      setMembers([]);
+      setReceipts([]);
+      setAgents([]);
+      setContacts([]);
+      return;
+    }
+    let cancelled = false;
     async function initData() {
       setLoading(true);
       const srv = await checkServerStatus();
@@ -595,18 +601,20 @@ export default function AdminPanel() {
         getContactsAPI(),
       ]);
 
+      if (cancelled) return;
       setMembers(m ?? []);
       if (m === null) showAlert("Could not load the live member directory.");
-      if (r && r.length) setReceipts(r);
-      if (a && a.length) setAgents(a);
+      setReceipts(r);
+      setAgents(a);
       if (ev && ev.length) setEvents(ev);
       if (bl && bl.length) setBlogs(bl);
       if (gal) setGallery(sortGalleryItemsLatestFirst(deduplicateGalleryItems(gal)));
-      if (cnt && cnt.length) setContacts(cnt);
+      setContacts(cnt);
       setLoading(false);
     }
     initData();
-  }, []);
+    return () => { cancelled = true; };
+  }, [isAuthenticated]);
 
   const showAlert = (msg) => {
     setAlertMsg(msg);
@@ -683,9 +691,10 @@ export default function AdminPanel() {
       createdAt: new Date().toISOString(),
     };
 
-    setCurrentReceipt(generated);
-    setReceipts([generated, ...receipts]);
-    await createDonationAPI(generated);
+    const savedReceipt = await createDonationAPI(generated);
+    if (!savedReceipt) return showAlert('Could not save the donation.');
+    setCurrentReceipt(savedReceipt);
+    setReceipts([savedReceipt, ...receipts]);
 
     if (receiptForm.channel === "Field Collection" && assignedAgentObj) {
       setAgents(
@@ -726,7 +735,8 @@ export default function AdminPanel() {
     const entry = { ...newMember, id: memberId, totalDonations: 0, status: "Active" };
 
     const saved = await createMemberAPI(entry);
-    setMembers([saved || entry, ...members]);
+    if (!saved) return showAlert('Could not save the member.');
+    setMembers([saved, ...members]);
     setNewMember({
       id: "",
       name: "",
@@ -823,7 +833,8 @@ export default function AdminPanel() {
   const handleRemoveSelectedMembers = async () => {
     if (!selectedMemberIds.length) return;
     if (confirm(`Remove ${selectedMemberIds.length} selected member(s)?`)) {
-      await bulkDeleteMembersAPI(selectedMemberIds);
+      const result = await bulkDeleteMembersAPI(selectedMemberIds);
+      if (!result.success) return showAlert("The server could not complete this action.");
       setMembers(members.filter((m) => !selectedMemberIds.includes(m.id)));
       setSelectedMemberIds([]);
       showAlert("Selected members removed.");
@@ -860,7 +871,8 @@ export default function AdminPanel() {
         )}) for ${ag.name} with Central Office?`
       )
     ) {
-      await settleAgentAPI(ag.agentCode);
+      const result = await settleAgentAPI(ag.agentCode);
+      if (!result.success) return showAlert("The server could not complete this action.");
       setAgents(
         agents.map((item) =>
           item.agentCode === ag.agentCode ? { ...item, pendingSettlement: 0 } : item
@@ -941,6 +953,7 @@ export default function AdminPanel() {
       return;
     }
     const created = await createEventAPI(newEvent);
+    if (!created) return showAlert("The server could not save this record.");
     setEvents([created, ...events]);
     setNewEvent({
       title: "",
@@ -961,7 +974,8 @@ export default function AdminPanel() {
 
   const handleDeleteEvent = async (id) => {
     if (confirm("Delete this event?")) {
-      await deleteEventAPI(id);
+      const result = await deleteEventAPI(id);
+      if (!result.success) return showAlert("The server could not complete this action.");
       setEvents(events.filter((ev) => ev._id !== id));
       showAlert("Event removed.");
     }
@@ -1023,6 +1037,7 @@ export default function AdminPanel() {
     };
 
     const created = await createBlogAPI(payload);
+    if (!created) return showAlert("The server could not save this record.");
     setBlogs([created, ...blogs]);
     setNewBlog({
       title: "",
@@ -1048,7 +1063,8 @@ export default function AdminPanel() {
 
   const handleDeleteBlog = async (id) => {
     if (confirm("Delete this article?")) {
-      await deleteBlogAPI(id);
+      const result = await deleteBlogAPI(id);
+      if (!result.success) return showAlert("The server could not complete this action.");
       setBlogs(blogs.filter((b) => b._id !== id));
       showAlert("Article removed.");
     }
@@ -1160,6 +1176,7 @@ export default function AdminPanel() {
       return;
     }
     const created = await createGalleryAPI(newGallery);
+    if (!created) return showAlert("The server could not save this record.");
     setGallery((prev) => sortGalleryItemsLatestFirst(deduplicateGalleryItems([created, ...prev])));
     setNewGallery({
       title: "",
@@ -1180,7 +1197,8 @@ export default function AdminPanel() {
     const image = typeof target === "object" ? (target.image || target.src) : "";
 
     if (confirm("Remove image from gallery?")) {
-      await deleteGalleryAPI(id, title, image);
+      const result = await deleteGalleryAPI(id, title, image);
+      if (!result.success) return showAlert("The server could not complete this action.");
       setGallery((prev) =>
         prev.filter((g) => {
           const gId = g._id || g.id;
@@ -1198,7 +1216,8 @@ export default function AdminPanel() {
   };
 
   const handleUpdateContactStatus = async (id, status) => {
-    await updateContactStatusAPI(id, status);
+    const result = await updateContactStatusAPI(id, status);
+    if (!result.success) return showAlert("The server could not complete this action.");
     setContacts(contacts.map((c) => (c._id === id ? { ...c, status } : c)));
     showAlert(`Inquiry marked as ${status}`);
   };
@@ -1412,11 +1431,11 @@ export default function AdminPanel() {
                     if (res && res.success) {
                       showAlert("✅ Full database backup downloaded successfully!");
                     } else {
-                      showAlert("ℹ️ Server backup completed or running offline.");
+                      showAlert("Could not download the encrypted backup.");
                     }
                   }}
                   className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-[#C59A52]/40 bg-[#251A16] px-2.5 py-1.5 text-xs font-bold text-[#E8B94F] transition hover:bg-[#971515] hover:text-white shadow-sm"
-                  title="Download Complete Database Backup (JSON)"
+                  title="Download encrypted database backup"
                 >
                   <Download size={13} />
                   <span>Backup DB</span>

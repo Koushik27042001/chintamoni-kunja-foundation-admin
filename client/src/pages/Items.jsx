@@ -1,7 +1,13 @@
 import { useState, useEffect } from 'react'
 import axios from 'axios'
 
-const API_URL = '/api/items'
+import { API_BASE, getAuthToken } from '../services/api'
+
+const API_URL = API_BASE + '/items'
+const requestConfig = () => {
+  const token = getAuthToken()
+  return token ? { headers: { Authorization: 'Bearer ' + token } } : {}
+}
 
 function Items() {
   const [items, setItems] = useState([])
@@ -17,7 +23,7 @@ function Items() {
   const fetchItems = async () => {
     try {
       setLoading(true)
-      const res = await axios.get(API_URL)
+      const res = await axios.get(API_URL, requestConfig())
       setItems(res.data)
       setError(null)
     } catch (err) {
@@ -42,9 +48,9 @@ function Items() {
     try {
       setSaving(true)
       if (editingId) {
-        await axios.put(`${API_URL}/${editingId}`, formData)
+        await axios.put(`${API_URL}/${editingId}`, formData, requestConfig())
       } else {
-        await axios.post(API_URL, formData)
+        await axios.post(API_URL, formData, requestConfig())
       }
       setFormData({ name: '', description: '' })
       setEditingId(null)
@@ -69,7 +75,7 @@ function Items() {
   const handleDelete = async (id) => {
     if (!window.confirm('Are you sure you want to delete this item?')) return
     try {
-      await axios.delete(`${API_URL}/${id}`)
+      await axios.delete(`${API_URL}/${id}`, requestConfig())
       fetchItems()
     } catch (err) {
       setError('Failed to delete item. Please try again.')

@@ -1,3 +1,4 @@
+import { API_BASE, authFetch, getAuthToken } from '../services/api';
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
@@ -54,6 +55,7 @@ function Lotus({ className = "" }) {
 
 export default function ContactUs() {
   const calm = useReducedMotion();
+  const canSubmit = Boolean(getAuthToken());
 
   const [formData, setFormData] = useState({
     name: "",
@@ -72,14 +74,12 @@ export default function ContactUs() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!canSubmit) return;
     setLoading(true);
     setStatus({ type: "", message: "" });
 
     try {
-      const rawBase = (import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '/api').trim().replace(/\/+$/, '');
-      const apiUrl = rawBase.endsWith('/api') ? `${rawBase}/contact` : `${rawBase}/api/contact`;
-
-      const res = await fetch(apiUrl, {
+      const res = await authFetch(API_BASE + "/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(formData),
@@ -109,19 +109,10 @@ export default function ContactUs() {
             "Unable to submit message. Please try again or reach us via WhatsApp.",
         });
       }
-    } catch (err) {
-      // Graceful fallback for offline / mock testing
+    } catch {
       setStatus({
-        type: "success",
-        message:
-          "Hare Krishna! Your inquiry has been noted. You may also message us on WhatsApp at 096790 14230 or call 947-490-5910.",
-      });
-      setFormData({
-        name: "",
-        phone: "",
-        email: "",
-        address: "",
-        message: "",
+        type: "error",
+        message: "Unable to send your message. Please reach us by phone or WhatsApp.",
       });
     } finally {
       setLoading(false);
@@ -312,6 +303,9 @@ export default function ContactUs() {
               )}
 
               {/* Get In Touch Form */}
+              {!canSubmit ? (
+                <p className="mt-8 text-sm">Please contact our seva desk by phone, email, or WhatsApp.</p>
+              ) : (
               <form onSubmit={handleSubmit} className="mt-8 space-y-6">
                 {/* Name */}
                 <div>
@@ -412,6 +406,7 @@ export default function ContactUs() {
                   </button>
                 </div>
               </form>
+              )}
             </div>
           </div>
         </div>

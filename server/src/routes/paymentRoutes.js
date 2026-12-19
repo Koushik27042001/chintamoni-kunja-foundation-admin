@@ -4,6 +4,7 @@ const {
   getPaymentConfig,
   createOrder,
   verifyPayment,
+  getPaymentStatus,
   handleWebhook,
 } = require('../controllers/paymentController');
 
@@ -15,6 +16,9 @@ router.post('/create-order', createOrder);
 
 // Cryptographic verification of payment signature & 80G receipt generation
 router.post('/verify', verifyPayment);
+
+// Reconcile asynchronous UPI / QR payments when Checkout has already closed
+router.post('/status', getPaymentStatus);
 
 // Webhook endpoint for async Razorpay transaction state synchronization
 router.post('/webhook', handleWebhook);

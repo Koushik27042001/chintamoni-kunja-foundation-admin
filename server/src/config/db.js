@@ -10,6 +10,7 @@ const connectDB = async () => {
     }
     const conn = await mongoose.connect(mongoUri, {
       serverSelectionTimeoutMS: 5000,
+      ...(process.env.NODE_ENV === 'production' && { tls: true, tlsAllowInvalidCertificates: false, tlsAllowInvalidHostnames: false }),
     });
     console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
     await seedInitialData();
