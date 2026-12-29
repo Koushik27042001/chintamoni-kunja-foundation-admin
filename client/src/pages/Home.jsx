@@ -638,29 +638,12 @@ function Events() {
           <Eyebrow n="07">Devotional life & festivals</Eyebrow>
           <h2 className="mt-3 text-4xl font-bold text-[#78372B] sm:text-5xl" style={serif}>Kirtan, Festivals & Gatherings</h2>
         </Reveal>
-        <div className="mt-12 grid items-start gap-10 lg:grid-cols-[1.2fr_.8fr]">
-          <Reveal className="space-y-6">
+        <div className="mt-12 grid gap-8 md:grid-cols-2">
+          <Reveal>
             <Parallax src={HOME_PHOTOS.gathering} alt="Group gathered on stage around a seated guest" speed={40} className="aspect-[4/3] rounded-xl border border-[#C59A52] shadow-[0_0_0_6px_#FFF9ED,0_0_0_7px_rgba(197,154,82,.6)]" />
-            <img
-              src={HOME_PHOTOS.kirtan}
-              alt="Musicians seated with drums on either side of a decorated altar"
-              loading="lazy"
-              decoding="async"
-              className="block w-full rounded-xl border border-[#C59A52] shadow-[0_0_0_6px_#FFF9ED,0_0_0_7px_rgba(197,154,82,.6)]"
-            />
           </Reveal>
           <Reveal delay={0.1}>
-            <div className="overflow-hidden rounded-xl border border-[#C59A52] bg-black shadow-[0_0_0_6px_#FFF9ED,0_0_0_7px_rgba(197,154,82,.6)]">
-              <video
-                controls
-                playsInline
-                preload="metadata"
-                className="aspect-video w-full object-cover"
-                src="/assets/interaction-video.mp4"
-              >
-                Your browser does not support the video tag.
-              </video>
-            </div>
+            <Parallax src={HOME_PHOTOS.kirtan} alt="Musicians seated with drums on either side of a decorated altar" speed={40} className="aspect-[4/3] rounded-xl border border-[#C59A52] shadow-[0_0_0_6px_#FFF9ED,0_0_0_7px_rgba(197,154,82,.6)]" />
           </Reveal>
         </div>
         <div className="mt-10 text-center">

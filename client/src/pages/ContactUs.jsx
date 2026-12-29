@@ -1,6 +1,6 @@
-import { API_BASE, authFetch, getAuthToken } from '../services/api';
+import { API_BASE } from '../services/api';
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   MapPin,
@@ -53,20 +53,30 @@ function Lotus({ className = "" }) {
   );
 }
 
+const purposes = [
+  "General Inquiry", "Panjika", "Broto Panjika",
+  "Pilgrimage & Darshan Guidance", "Daily Anna Daan Seva Sponsorship",
+  "Diksha & Lineage Inquiries", "Festival Volunteer Participation",
+];
+const emptyForm = { name: "", phone: "", email: "", address: "", message: "" };
+
 export default function ContactUs() {
   const calm = useReducedMotion();
-  const canSubmit = Boolean(getAuthToken());
-
-  const [formData, setFormData] = useState({
-    name: "",
-    phone: "",
-    email: "",
-    address: "",
-    message: "",
-  });
-
+  const location = useLocation();
+  const requested = new URLSearchParams(location.search).get("purpose");
+  const purpose = purposes.includes(requested) ? requested : purposes[0];
+  const [formData, setFormData] = useState({ ...emptyForm, purpose });
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState({ type: "", message: "" });
+
+  React.useEffect(() => {
+    setFormData(previous => ({ ...previous, purpose }));
+    setStatus({ type: "", message: "" });
+    if (location.hash === "#enquiry") {
+      const frame = requestAnimationFrame(() => document.getElementById("enquiry")?.scrollIntoView());
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [location.key, location.hash, purpose]);
 
   const handleChange = (e) => {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -74,33 +84,28 @@ export default function ContactUs() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!canSubmit) return;
+    if (loading) return;
     setLoading(true);
     setStatus({ type: "", message: "" });
 
     try {
-      const res = await authFetch(API_BASE + "/contact", {
+      const res = await fetch(API_BASE + "/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(formData),
+        signal: AbortSignal.timeout(20000),
       });
 
       const data = await res.json();
 
-      if (res.ok && data.success) {
+      if (res.ok && data.success && data.data?._id) {
         setStatus({
           type: "success",
           message:
             data.message ||
             "Hare Krishna! Your message has been received. Our seva desk will respond soon.",
         });
-        setFormData({
-          name: "",
-          phone: "",
-          email: "",
-          address: "",
-          message: "",
-        });
+        setFormData({ ...emptyForm, purpose });
       } else {
         setStatus({
           type: "error",
@@ -268,15 +273,15 @@ export default function ContactUs() {
 
           </div>
 
-          {/* Right Column: "Get In Touch" Form */}
-          <div className="lg:col-span-7">
+          {/* Right Column: "Send an Enquiry" Form */}
+          <div id="enquiry" className="scroll-mt-28 lg:col-span-7">
             <div className="rounded-3xl border border-[#C59A52]/50 bg-white p-7 shadow-xl sm:p-12">
               <div>
                 <p className="font-[Inter] text-xs font-semibold tracking-[0.25em] text-[#971515]">
                   COMMUNICATION DESK
                 </p>
                 <h2 className="mt-2 font-serif text-3xl font-bold text-[#78372B] sm:text-4xl" style={serif}>
-                  Get In Touch
+                  Send an Enquiry
                 </h2>
                 <Lotus className="!justify-start my-4" />
                 <p className="text-sm leading-relaxed text-[#39251D]/80">
@@ -284,9 +289,99 @@ export default function ContactUs() {
                 </p>
               </div>
 
+              <form onSubmit={handleSubmit} className="mt-8 space-y-6">
+                <div>
+                  <label htmlFor="contact-purpose" className="block text-xs font-bold uppercase tracking-wider text-[#78372B]">Enquiry type</label>
+                  <select id="contact-purpose" name="purpose" value={formData.purpose} onChange={handleChange}
+                    className="mt-2 w-full rounded-xl border border-[#C59A52]/50 bg-[#FFF9ED]/30 px-4 py-3 text-sm text-[#39251D] focus:ring-1 focus:ring-[#971515]">
+                    {purposes.map(topic => <option key={topic}>{topic}</option>)}
+                  </select>
+                </div>
+
+                {/* Name */}
+                <div>
+                  <label htmlFor="contact-name" className="block text-xs font-bold uppercase tracking-wider text-[#78372B]">
+                    Name <span className="text-[#971515]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    name="name" id="contact-name" maxLength={120}
+                    required
+                    value={formData.name}
+                    onChange={handleChange}
+                    placeholder="Enter your full name"
+                    className="mt-2 w-full rounded-xl border border-[#C59A52]/50 bg-[#FFF9ED]/30 px-4 py-3 text-sm text-[#39251D] placeholder-[#39251D]/40 transition focus:border-[#971515] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#971515]"
+                  />
+                </div>
+
+                {/* Phone & Email Grid */}
+                <div className="grid gap-6 sm:grid-cols-2">
+                  {/* Phone */}
+                  <div>
+                    <label htmlFor="contact-phone" className="block text-xs font-bold uppercase tracking-wider text-[#78372B]">
+                      Phone
+                    </label>
+                    <input
+                      type="tel"
+                      name="phone" id="contact-phone" maxLength={32}
+                      value={formData.phone}
+                      onChange={handleChange}
+                      placeholder="e.g. 096790 14230"
+                      className="mt-2 w-full rounded-xl border border-[#C59A52]/50 bg-[#FFF9ED]/30 px-4 py-3 text-sm text-[#39251D] placeholder-[#39251D]/40 transition focus:border-[#971515] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#971515]"
+                    />
+                  </div>
+
+                  {/* Email */}
+                  <div>
+                    <label htmlFor="contact-email" className="block text-xs font-bold uppercase tracking-wider text-[#78372B]">
+                      Email <span className="text-[#971515]">*</span>
+                    </label>
+                    <input
+                      type="email"
+                      name="email" id="contact-email" maxLength={254}
+                      required
+                      value={formData.email}
+                      onChange={handleChange}
+                      placeholder="devotee@example.com"
+                      className="mt-2 w-full rounded-xl border border-[#C59A52]/50 bg-[#FFF9ED]/30 px-4 py-3 text-sm text-[#39251D] placeholder-[#39251D]/40 transition focus:border-[#971515] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#971515]"
+                    />
+                  </div>
+                </div>
+
+                {/* Address */}
+                <div>
+                  <label htmlFor="contact-address" className="block text-xs font-bold uppercase tracking-wider text-[#78372B]">
+                    Address
+                  </label>
+                  <input
+                    type="text"
+                    name="address" id="contact-address" maxLength={500}
+                    value={formData.address}
+                    onChange={handleChange}
+                    placeholder="City, State, Country or Pilgrimage origin"
+                    className="mt-2 w-full rounded-xl border border-[#C59A52]/50 bg-[#FFF9ED]/30 px-4 py-3 text-sm text-[#39251D] placeholder-[#39251D]/40 transition focus:border-[#971515] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#971515]"
+                  />
+                </div>
+
+                {/* Message */}
+                <div>
+                  <label htmlFor="contact-message" className="block text-xs font-bold uppercase tracking-wider text-[#78372B]">
+                    Message <span className="text-[#971515]">*</span>
+                  </label>
+                  <textarea
+                    name="message" id="contact-message" maxLength={5000}
+                    required
+                    rows={5}
+                    value={formData.message}
+                    onChange={handleChange}
+                    placeholder="Enter your message, darshan inquiry or prayer request..."
+                    className="mt-2 w-full rounded-xl border border-[#C59A52]/50 bg-[#FFF9ED]/30 p-4 text-sm text-[#39251D] placeholder-[#39251D]/40 transition focus:border-[#971515] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#971515]"
+                  />
+                </div>
+
               {/* Status Message */}
               {status.message && (
-                <div
+                <div role="status"
                   className={`mt-6 flex items-start gap-3 rounded-xl p-4 text-sm ${
                     status.type === "success"
                       ? "border border-emerald-300 bg-emerald-50 text-emerald-800"
@@ -302,92 +397,6 @@ export default function ContactUs() {
                 </div>
               )}
 
-              {/* Get In Touch Form */}
-              {!canSubmit ? (
-                <p className="mt-8 text-sm">Please contact our seva desk by phone, email, or WhatsApp.</p>
-              ) : (
-              <form onSubmit={handleSubmit} className="mt-8 space-y-6">
-                {/* Name */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#78372B]">
-                    Name <span className="text-[#971515]">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    name="name"
-                    required
-                    value={formData.name}
-                    onChange={handleChange}
-                    placeholder="Enter your full name"
-                    className="mt-2 w-full rounded-xl border border-[#C59A52]/50 bg-[#FFF9ED]/30 px-4 py-3 text-sm text-[#39251D] placeholder-[#39251D]/40 transition focus:border-[#971515] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#971515]"
-                  />
-                </div>
-
-                {/* Phone & Email Grid */}
-                <div className="grid gap-6 sm:grid-cols-2">
-                  {/* Phone */}
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-[#78372B]">
-                      Phone
-                    </label>
-                    <input
-                      type="tel"
-                      name="phone"
-                      value={formData.phone}
-                      onChange={handleChange}
-                      placeholder="e.g. 096790 14230"
-                      className="mt-2 w-full rounded-xl border border-[#C59A52]/50 bg-[#FFF9ED]/30 px-4 py-3 text-sm text-[#39251D] placeholder-[#39251D]/40 transition focus:border-[#971515] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#971515]"
-                    />
-                  </div>
-
-                  {/* Email */}
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-[#78372B]">
-                      Email <span className="text-[#971515]">*</span>
-                    </label>
-                    <input
-                      type="email"
-                      name="email"
-                      required
-                      value={formData.email}
-                      onChange={handleChange}
-                      placeholder="devotee@example.com"
-                      className="mt-2 w-full rounded-xl border border-[#C59A52]/50 bg-[#FFF9ED]/30 px-4 py-3 text-sm text-[#39251D] placeholder-[#39251D]/40 transition focus:border-[#971515] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#971515]"
-                    />
-                  </div>
-                </div>
-
-                {/* Address */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#78372B]">
-                    Address
-                  </label>
-                  <input
-                    type="text"
-                    name="address"
-                    value={formData.address}
-                    onChange={handleChange}
-                    placeholder="City, State, Country or Pilgrimage origin"
-                    className="mt-2 w-full rounded-xl border border-[#C59A52]/50 bg-[#FFF9ED]/30 px-4 py-3 text-sm text-[#39251D] placeholder-[#39251D]/40 transition focus:border-[#971515] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#971515]"
-                  />
-                </div>
-
-                {/* Message */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#78372B]">
-                    Message <span className="text-[#971515]">*</span>
-                  </label>
-                  <textarea
-                    name="message"
-                    required
-                    rows={5}
-                    value={formData.message}
-                    onChange={handleChange}
-                    placeholder="Enter your message, darshan inquiry or prayer request..."
-                    className="mt-2 w-full rounded-xl border border-[#C59A52]/50 bg-[#FFF9ED]/30 p-4 text-sm text-[#39251D] placeholder-[#39251D]/40 transition focus:border-[#971515] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#971515]"
-                  />
-                </div>
-
                 {/* SUBMIT Button */}
                 <div>
                   <button
@@ -400,13 +409,12 @@ export default function ContactUs() {
                     ) : (
                       <>
                         <Send size={18} />
-                        <span>SUBMIT</span>
+                        <span>Send Enquiry</span>
                       </>
                     )}
                   </button>
                 </div>
               </form>
-              )}
             </div>
           </div>
         </div>

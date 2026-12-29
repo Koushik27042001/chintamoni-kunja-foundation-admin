@@ -5,6 +5,7 @@ import {
   Mail,
   MapPin,
   Clock,
+  CalendarDays,
   HeartHandshake,
   ArrowUpRight,
   ChevronRight,
@@ -127,6 +128,19 @@ function Footer() {
                 </li>
               ))}
             </ul>
+            <div className="mt-5 flex flex-wrap gap-2">
+              {["Panjika", "Broto Panjika"].map(topic => (
+                <Link
+                  key={topic}
+                  to={`/contact-us?purpose=${encodeURIComponent(topic)}#enquiry`}
+                  aria-label={`Enquire about ${topic}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#C59A52] bg-[#E3B873] px-3 py-2 text-sm font-semibold text-[#39251D] transition hover:bg-[#FFF9ED] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4"
+                >
+                  <CalendarDays size={16} aria-hidden="true" />
+                  {topic}
+                </Link>
+              ))}
+            </div>
           </div>
 
           {/* Col 3: Contact Details */}

@@ -111,9 +111,8 @@ import {
   getContactsAPI,
   updateContactStatusAPI,
   downloadDatabaseBackupAPI,
-  INITIAL_EVENTS,
-  INITIAL_BLOGS,
   INITIAL_GALLERY,
+  SOCIAL_CATEGORIES,
 } from "../services/api";
 
 /* ==================================================================
@@ -357,9 +356,10 @@ export default function AdminPanel() {
   const [members, setMembers] = useState([]);
   const [receipts, setReceipts] = useState([]);
   const [agents, setAgents] = useState([]);
-  const [events, setEvents] = useState(INITIAL_EVENTS);
-  const [blogs, setBlogs] = useState(INITIAL_BLOGS);
+  const [events, setEvents] = useState([]);
+  const [blogs, setBlogs] = useState([]);
   const [gallery, setGallery] = useState(INITIAL_GALLERY);
+  const [contactError, setContactError] = useState(false);
   const [contacts, setContacts] = useState([]);
 
   // Field Collections & Devotee Pipeline Kanban States
@@ -536,7 +536,7 @@ export default function AdminPanel() {
   // New Gallery Item Form
   const [newGallery, setNewGallery] = useState({
     title: "",
-    category: "Temple & Altar",
+    category: SOCIAL_CATEGORIES[0],
     image: "",
     caption: "",
   });
@@ -591,14 +591,13 @@ export default function AdminPanel() {
       const srv = await checkServerStatus();
       setServerState(srv);
 
-      const [m, r, a, ev, bl, gal, cnt] = await Promise.all([
+      const [m, r, a, ev, bl, gal] = await Promise.all([
         getMembersAPI(),
         getDonationsAPI(),
         getAgentsAPI(),
         getEventsAPI(),
         getBlogsAPI(),
         getGalleryAPI(),
-        getContactsAPI(),
       ]);
 
       if (cancelled) return;
@@ -606,15 +605,31 @@ export default function AdminPanel() {
       if (m === null) showAlert("Could not load the live member directory.");
       setReceipts(r);
       setAgents(a);
-      if (ev && ev.length) setEvents(ev);
-      if (bl && bl.length) setBlogs(bl);
+      setEvents(ev);
+      setBlogs(bl);
       if (gal) setGallery(sortGalleryItemsLatestFirst(deduplicateGalleryItems(gal)));
-      setContacts(cnt);
       setLoading(false);
     }
     initData();
     return () => { cancelled = true; };
   }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let active = true;
+    async function refreshContacts() {
+      const rows = await getContactsAPI();
+      if (!active) return;
+      setContactError(rows === null);
+      if (rows) setContacts(rows);
+    }
+    refreshContacts();
+    const timer = activeTab === "inquiries" ? setInterval(refreshContacts, 30000) : null;
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [isAuthenticated, activeTab === "inquiries"]);
 
   const showAlert = (msg) => {
     setAlertMsg(msg);
@@ -1180,7 +1195,7 @@ export default function AdminPanel() {
     setGallery((prev) => sortGalleryItemsLatestFirst(deduplicateGalleryItems([created, ...prev])));
     setNewGallery({
       title: "",
-      category: "Temple & Altar",
+      category: SOCIAL_CATEGORIES[0],
       image: "",
       caption: "",
       type: "image",
@@ -1218,7 +1233,7 @@ export default function AdminPanel() {
   const handleUpdateContactStatus = async (id, status) => {
     const result = await updateContactStatusAPI(id, status);
     if (!result.success) return showAlert("The server could not complete this action.");
-    setContacts(contacts.map((c) => (c._id === id ? { ...c, status } : c)));
+    setContacts(rows => rows.map(c => c._id === id ? result.data : c));
     showAlert(`Inquiry marked as ${status}`);
   };
 
@@ -4858,6 +4873,7 @@ export default function AdminPanel() {
               <div className="flex flex-wrap gap-2">
                 {[
                   "All",
+                  ...SOCIAL_CATEGORIES,
                   "Temple & Altar",
                   "Festivals & Utsavs",
                   "Anna Daan Seva",
@@ -4906,11 +4922,13 @@ export default function AdminPanel() {
                     {/* Category */}
                     <div>
                       <label className="block text-xs font-bold text-[#E8B94F]">Category</label>
+                      <p className="text-xs text-[#EDE0C9]">Only photos in the four social work categories appear in Our Gallery.</p>
                       <select
                         value={newGallery.category}
                         onChange={(e) => setNewGallery({ ...newGallery, category: e.target.value })}
                         className="mt-1 w-full rounded-xl border border-[#C59A52]/50 bg-[#0E0A09] p-2.5 text-sm text-[#FFF9ED] focus:border-[#E8B94F] focus:outline-none"
                       >
+                        {SOCIAL_CATEGORIES.map(category => <option key={category}>{category}</option>)}
                         <option className="bg-[#16100E]">Temple &amp; Altar</option>
                         <option className="bg-[#16100E]">Festivals &amp; Utsavs</option>
                         <option className="bg-[#16100E]">Anna Daan Seva</option>
@@ -5299,12 +5317,13 @@ export default function AdminPanel() {
                     Devotee Contact & Seva Inquiries ({contacts.length})
                   </h2>
                   <p className="mt-0.5 text-xs text-[#EDE0C9]/75">
-                    Messages submitted through the public Contact Us form (/contact) saved directly to the database.
+                    Contact Us enquiries refresh every 30 seconds while this tab is open.
                   </p>
                 </div>
               </div>
 
               <div className="overflow-hidden rounded-2xl border border-[#C59A52]/50 bg-[#16100E]/95 shadow-xl">
+                {contactError && <p role="alert" className="p-4 text-amber-300">Unable to refresh enquiries. Retrying shortly.</p>}
                 {contacts.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
@@ -5322,7 +5341,9 @@ export default function AdminPanel() {
                       <tbody className="divide-y divide-[#C59A52]/15">
                         {contacts.map((c) => (
                           <tr key={c._id} className="transition hover:bg-[#221613]/50">
-                            <td className="p-3.5 font-bold text-[#FFF9ED]">{c.name}</td>
+                            <td className="p-3.5 font-bold text-[#FFF9ED]">{c.name}
+                              <div className="mt-1 text-xs font-normal">{new Date(c.createdAt).toLocaleString("en-IN")}</div>
+                            </td>
                             <td className="p-3.5">
                               <div>{c.email}</div>
                               {c.phone && <div className="font-mono text-xs text-[#EDE0C9]/75">{c.phone}</div>}
@@ -5333,7 +5354,7 @@ export default function AdminPanel() {
                                 {c.purpose || "General Inquiry"}
                               </span>
                             </td>
-                            <td className="max-w-xs p-3.5 text-[#EDE0C9]/80">{c.message}</td>
+                            <td className="min-w-48 max-w-xs whitespace-pre-wrap break-words p-3.5 text-[#EDE0C9]/80">{c.message}</td>
                             <td className="p-3.5">
                               <span
                                 className={`rounded px-2 py-0.5 text-xs font-bold ${c.status === "Responded"
@@ -5365,7 +5386,7 @@ export default function AdminPanel() {
                   </div>
                 ) : (
                   <div className="p-12 text-center text-xs text-[#EDE0C9]/75">
-                    No devotee inquiries received yet. Inquiries submitted via Contact Us form will appear here in real-time.
+                    {!contactError && "No enquiries received yet."}
                   </div>
                 )}
               </div>

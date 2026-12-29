@@ -83,98 +83,18 @@ function Lotus({ className = "" }) {
   );
 }
 
-const FESTIVALS = [
-  {
-    id: "gaur-purnima",
-    title: "Sri Gaur Purnima Mahotsav",
-    bengali: "শ্রী গৌর পূর্ণিমা মহোৎসব",
-    season: "Phalguna Purnima (Feb / March)",
-    time: "All Day • Mangala to Midnight Sandhya Aarti",
-    category: "Major Utsav",
-    desc: "The sacred divine advent celebration of Lord Sri Krishna Chaitanya Mahaprabhu in sacred Nabadwip Dham. Features Maha Abhishek of Gaura-Nitai deities with panchamrita, 24-hour Akhanda Harinam Sankirtan, philosophical discourses, and mass distribution of sanctified Mahaprasadam.",
-    seva: "Anna Daan & Altar Flowers",
-    image: A.golden,
-  },
-  {
-    id: "janmashtami",
-    title: "Sri Krishna Janmashtami & Nandotsav",
-    bengali: "শ্রীকৃষ্ণ জন্মাষ্টমী ও নন্দোৎসব",
-    season: "Bhadra Krishna Ashtami (August / September)",
-    time: "Midnight Abhishek & Next-Day Feast",
-    category: "Major Utsav",
-    desc: "Celebrating the divine appearance of Bhagavan Sri Krishna. Devotees observe day-long fasting, hear katha from the 10th Canto of Srimad Bhagavatam, participate in ecstatic midnight aarti, and celebrate Nandotsav the following morning with grand Annadana.",
-    seva: "Midnight Bhoga & Milk Abhishek",
-    image: A.altar,
-  },
-  {
-    id: "radhashtami",
-    title: "Sri Radhashtami Utsav",
-    bengali: "শ্রী রাধাষ্টমী উৎসব",
-    season: "Bhadra Shukla Ashtami (September)",
-    time: "12:00 PM Midday Maha Abhishek",
-    category: "Pariwar Seva",
-    desc: "A sanctified occasion central to the Sri Radha Sakti Gadadhar Pandit Pariwar. Srimati Radharani's lotus feet are revealed for special darshan with singing of Sri Radhastakam, offerings of golden ornaments, and prayers for pure devotion (Radha-dasyam).",
-    seva: "Lotus Garlands & Scented Oils",
-    image: A.altar,
-  },
-  {
-    id: "rath-yatra",
-    title: "Sri Jagannath Rath Yatra & Snan Yatra",
-    bengali: "শ্রী জগন্নাথ রথযাত্রা",
-    season: "Ashadha Shukla Dwitiya (June / July)",
-    time: "2:00 PM Chariot Pulling Procession",
-    category: "Procession",
-    desc: "Joyful chariot festival carrying Their Lordships through the historic streets of sacred Nabadwip Dham. Devotees pull the sacred ropes amidst thunderous mridanga rhythms and kirtan, distributing dry fruits, sweets, and cooling water to thousands of pilgrims.",
-    seva: "Rath Decoration & Water Seva",
-    image: A.procession,
-  },
-  {
-    id: "annakut",
-    title: "Govardhan Puja & Annakut Mahotsav",
-    bengali: "গোবর্ধন পূজা ও অন্নকূট",
-    season: "Kartika Shukla Pratipada (October / November)",
-    time: "11:00 AM Parikrama & Feast",
-    category: "Prasadam Seva",
-    desc: "Commemorating Lord Krishna lifting Govardhan Hill. A magnificent hill of hundreds of vegetarian preparations is offered to Lord Madan Mohan, accompanied by sacred Gau Puja (worship of protected cows) and joyful parikrama.",
-    seva: "Gau Seva & 108 Bhoga Offerings",
-    image: A.kirtan,
-  },
-  {
-    id: "founder-day",
-    title: "Sri Ramsundar Vidyalankar Memorial Assembly",
-    bengali: "শ্রী রামসুন্দর বিদ্যালঙ্কার তিরোভাব তিথি",
-    season: "Annual Commemorative Gathering",
-    time: "Morning Scholars’ Assembly",
-    category: "Scholarly Gathering",
-    desc: "Honouring our founder, Sri Ramsundar Vidyalankar (Sri Chintamoni Goswami), contemporary of Raja Ram Mohan Roy. Features scholastic symposium on mass literacy, casteless Gaudiya philosophy, and distribution of academic books to 500+ local students.",
-    seva: "Vidyarthi Academic Help Drive",
-    image: A.temple,
-  },
-];
-
 const CATEGORIES = ["All Festivals", "Major Utsav", "Pariwar Seva", "Procession", "Prasadam Seva", "Scholarly Gathering"];
 
 export default function Events() {
   const [activeCategory, setActiveCategory] = useState("All Festivals");
-  const [festivalList, setFestivalList] = useState(FESTIVALS);
+  const [festivalList, setFestivalList] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    async function loadDynamicEvents() {
-      try {
-        const dynamicEvents = await getEventsAPI();
-        if (dynamicEvents && dynamicEvents.length > 0) {
-          // Merge dynamic events with initial festivals, avoiding duplicates
-          const existingIds = new Set(FESTIVALS.map((f) => f.id || f.title));
-          const newOnes = dynamicEvents.filter(
-            (ev) => !existingIds.has(ev._id) && !existingIds.has(ev.id) && !existingIds.has(ev.title)
-          );
-          if (newOnes.length > 0) {
-            setFestivalList([...newOnes, ...FESTIVALS]);
-          }
-        }
-      } catch (e) { }
-    }
-    loadDynamicEvents();
+    getEventsAPI().then(events => {
+      setFestivalList(events);
+      setLoading(false);
+    });
   }, []);
 
   const filtered = activeCategory === "All Festivals"
@@ -217,7 +137,11 @@ export default function Events() {
         <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#971010] via-[#C59A52] to-[#971010]" />
       </section>
 
-      {/* Main Container */}
+      {festivalList.length === 0 ? (
+        <p role="status" className="px-5 py-20 text-center font-serif text-2xl text-[#78372B]">
+          {loading ? "Loading..." : "There are no upcoming events at the moment."}
+        </p>
+      ) : (
       <section className="mx-auto max-w-7xl px-5 py-20">
         {/* Intro */}
         <Reveal className="text-center">
@@ -353,6 +277,7 @@ export default function Events() {
           </div>
         </div>
       </section>
+      )}
     </div>
   );
 }

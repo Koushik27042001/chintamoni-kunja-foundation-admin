@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { motion, useScroll, useTransform, useReducedMotion, AnimatePresence } from "framer-motion";
-import { getBlogsAPI, INITIAL_BLOGS } from "../services/api";
+import { getBlogsAPI } from "../services/api";
 import {
   BookOpen,
   Calendar,
@@ -130,7 +130,8 @@ export default function Blog() {
   const [activeCategory, setActiveCategory] = useState("All Articles");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedArticle, setSelectedArticle] = useState(null);
-  const [articleList, setArticleList] = useState(() => INITIAL_BLOGS.map(formatBlog));
+  const [articleList, setArticleList] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   // Dynamic SEO Meta Tag management for Google search crawlers and social share previews
   useEffect(() => {
@@ -175,27 +176,21 @@ export default function Blog() {
     };
   }, [selectedArticle]);
 
-  const loadDynamicBlogs = async () => {
-    try {
-      const dynamicBlogs = await getBlogsAPI();
-      if (dynamicBlogs && Array.isArray(dynamicBlogs) && dynamicBlogs.length > 0) {
-        setArticleList(dynamicBlogs.map(formatBlog));
-      }
-    } catch (e) {
-      // Fallback silently without exposing server error in client console
-    }
-  };
-
   useEffect(() => {
-    loadDynamicBlogs();
-
-    const handleBlogUpdate = () => loadDynamicBlogs();
-    window.addEventListener("ckf_blog_updated", handleBlogUpdate);
-    window.addEventListener("storage", handleBlogUpdate);
-
+    let active = true;
+    async function refresh() {
+      const blogs = await getBlogsAPI();
+      if (!active) return;
+      const articles = blogs.filter(blog => blog.status === "published").map(formatBlog);
+      setArticleList(articles);
+      setSelectedArticle(current => articles.find(article => article.id === current?.id) || null);
+      setLoading(false);
+    }
+    refresh();
+    window.addEventListener("ckf_blog_updated", refresh);
     return () => {
-      window.removeEventListener("ckf_blog_updated", handleBlogUpdate);
-      window.removeEventListener("storage", handleBlogUpdate);
+      active = false;
+      window.removeEventListener("ckf_blog_updated", refresh);
     };
   }, []);
 
@@ -243,7 +238,11 @@ export default function Blog() {
           <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#971010] via-[#C59A52] to-[#971010]" />
         </section>
 
-        {/* Main Container */}
+        {articleList.length === 0 ? (
+        <p role="status" className="px-5 py-20 text-center font-serif text-2xl text-[#78372B]">
+          {loading ? "Loading..." : "There are no published articles yet."}
+        </p>
+      ) : (
         <section className="mx-auto max-w-7xl px-5 py-20">
           {/* Intro & Search Bar */}
           <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between border-b border-[#C59A52]/30 pb-8">
@@ -476,6 +475,7 @@ export default function Blog() {
             )}
           </AnimatePresence>
         </section>
+      )}
       </div>
     );
   }

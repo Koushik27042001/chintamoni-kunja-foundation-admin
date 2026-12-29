@@ -11,8 +11,8 @@ import { motion, useScroll, useTransform, useReducedMotion } from "framer-motion
 const IMG = {
   spiritual: "/art-of-living/spiritual-activity.png",
   principles: "/art-of-living/five-principal.png",
-  meditation: "/art-of-living/medition.png", // file name as supplied
-  food: "/art-of-living/food-donation.png",
+  meditation: "/assets/_DSC0033.JPG",
+  food: "/assets/DSC_0033.JPG",
 };
 
 const PRINCIPLES = [
@@ -410,7 +410,7 @@ function Meditation() {
         <Reveal>
           <Parallax
             src={IMG.meditation}
-            alt="Meditation and inner reflection"
+            alt="A man reaches toward a decorated platform surrounded by devotees"
             className={`aspect-[4/5] rounded-t-[999px] rounded-b-xl ${frame}`}
           />
         </Reveal>
@@ -552,7 +552,7 @@ function Humanity() {
         <Reveal delay={0.1}>
           <Parallax
             src={IMG.food}
-            alt="Food donation seva"
+            alt="People waiting in a long line along a street"
             className={`aspect-[4/5] rounded-xl ${frame}`}
           />
         </Reveal>
