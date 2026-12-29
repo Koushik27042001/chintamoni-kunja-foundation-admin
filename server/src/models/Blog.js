@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 
 const blogSchema = new mongoose.Schema(
   {
+    // Older records remain archived until explicitly listed.
+    isListed: { type: Boolean, default: false },
     title: {
       type: String,
       required: [true, 'Please add blog title'],

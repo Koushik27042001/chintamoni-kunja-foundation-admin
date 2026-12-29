@@ -6,7 +6,7 @@ const cloudinary = require('cloudinary').v2;
 const getBlogs = async (req, res) => {
   try {
     const { category, status } = req.query;
-    let query = {};
+    const query = { isListed: true };
     if (category && category !== 'All') query.category = category;
     if (status) query.status = status;
 
@@ -21,7 +21,7 @@ const getBlogs = async (req, res) => {
 // @route   GET /api/blogs/:id
 const getBlogById = async (req, res) => {
   try {
-    const blog = await Blog.findById(req.params.id);
+    const blog = await Blog.findOne({ _id: req.params.id, isListed: true });
     if (!blog) return res.status(404).json({ success: false, message: 'Article not found' });
     res.status(200).json({ success: true, data: blog });
   } catch (error) {
@@ -101,6 +101,7 @@ const createBlog = async (req, res) => {
     const finalMetaDesc = metaDescription ? metaDescription.trim() : finalExcerpt;
 
     const blog = await Blog.create({
+      isListed: true,
       title,
       bengali: bengali || '',
       category: category || 'Katha & Philosophy',

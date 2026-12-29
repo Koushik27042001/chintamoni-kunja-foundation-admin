@@ -52,11 +52,13 @@ test('the API guards both route prefixes before accessing the database', async (
   const auth = (role) => ({ Authorization: 'Bearer ' + jwt.sign({ id: role }, secret) });
 
   for (const prefix of ['', '/api']) {
-    for (const route of ['items', 'contact', 'members', 'donations', 'agents', 'events', 'blogs', 'gallery',
+    for (const route of ['items', 'members', 'donations', 'agents', 'events', 'blogs', 'gallery',
       'devotees', 'batches', 'dispatch', 'returns', 'books/confirm-issue', 'settlements/confirm',
       'ai/execute-action', 'payment/create-order', 'payment/verify', 'auth/init']) {
       assert.equal((await request(prefix + '/' + route, { method: 'POST' })).status, 401, route);
     }
+    assert.equal((await request(prefix + '/contact', { method: 'POST' })).status, 400);
+    assert.equal((await request(prefix + '/contact/example', { method: 'PATCH' })).status, 401);
     for (const route of ['members', 'donations', 'agents', 'contact', 'backup/download']) {
       assert.equal((await request(prefix + '/' + route)).status, 401, route);
     }

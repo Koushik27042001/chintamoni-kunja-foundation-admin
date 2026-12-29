@@ -131,7 +131,7 @@ const publicRead = (req) => req.method === 'GET' || req.method === 'HEAD';
 
 mountRoutes('/auth', authRoutes, (req) => matches(req, 'POST', '/login'));
 mountRoutes('/items', itemRoutes);
-mountRoutes('/contact', contactRoutes);
+mountRoutes('/contact', contactRoutes, req => matches(req, 'POST', ''));
 mountRoutes('/members', memberRoutes);
 mountRoutes('/donations', donationRoutes);
 mountRoutes('/payment', paymentRoutes, (req) =>

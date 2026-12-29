@@ -4,9 +4,10 @@ const Contact = require('../models/Contact');
 // @route   POST /api/contact
 const createContact = async (req, res) => {
   try {
-    const { name, email, phone, address, purpose, message } = req.body;
+    const { name, email, phone, address, purpose, message } = req.body || {};
 
-    if (!name || !email || !message) {
+    if ([name, email, message].some(value => typeof value !== 'string' || !value.trim()) ||
+        [phone, address, purpose].some(value => value !== undefined && typeof value !== 'string')) {
       return res.status(400).json({
         success: false,
         message: 'Please provide name, email, and message.',
@@ -24,13 +25,16 @@ const createContact = async (req, res) => {
 
     res.status(201).json({
       success: true,
-      data: contact,
+      data: { _id: contact._id },
       message: 'Hare Krishna! Your inquiry has been received. Our seva desk will respond soon.',
     });
   } catch (error) {
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ success: false, message: 'Please check your email, enquiry type and field lengths.' });
+    }
     res.status(500).json({
       success: false,
-      message: error.message || 'Server error while submitting inquiry.',
+      message: 'Could not save your enquiry. Please try again later.',
     });
   }
 };
@@ -61,14 +65,15 @@ const updateContactStatus = async (req, res) => {
     const contact = await Contact.findByIdAndUpdate(
       req.params.id,
       { $set: { ...(status && { status }), ...(replyNotes !== undefined && { replyNotes }) } },
-      { new: true }
+      { new: true, runValidators: true }
     );
     if (!contact) {
       return res.status(404).json({ success: false, message: 'Inquiry not found' });
     }
     res.status(200).json({ success: true, data: contact, message: 'Inquiry updated' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    const invalid = ['ValidationError', 'CastError'].includes(error.name);
+    res.status(invalid ? 400 : 500).json({ success: false, message: 'Could not update the enquiry.' });
   }
 };
 
