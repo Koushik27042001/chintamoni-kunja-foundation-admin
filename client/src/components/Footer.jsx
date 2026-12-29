@@ -69,7 +69,7 @@ function Footer() {
           <div className="space-y-4">
             <Link to="/" className="flex items-center gap-3">
               <img
-                src="/images/chintamoni-kunja-logo.png"
+                src="/assets/logo/logo-removebg-preview%20(1).webp"
                 onError={(e) => {
                   e.currentTarget.onerror = null
                   e.currentTarget.src = "/assets/logo/chintamoni-kunja-modern-logo.svg"

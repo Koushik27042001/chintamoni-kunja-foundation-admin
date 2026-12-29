@@ -41,9 +41,9 @@ const asset = (n) => encodeURI(`/assets/${n}`);
 const A = {
   golden: asset("Krishna’s Golden Riverside Devotion.png"),
   radhaKrishna: asset("Radha and Krishna by the Riverside.png"),
-  altar: asset("Opulent Gaura-Nitai and Madan Mohan Altar.png"),
+  altar: asset("about/DSC_0013.JPG"),
   temple: asset("Nabadwip Dham Temple in Sunshine.png"),
-  kirtan: asset("Golden Kirtan by the Sacred Ghats.png"),
+  kirtan: asset("about/DSC_0150.JPG"),
   students: asset("students.png"),
   work: asset("work-image.png"),
   separation: asset("seperation-image.png"),
@@ -426,7 +426,7 @@ function Story() {
           <div className="relative">
             <Parallax
               src={A.altar}
-              alt="Gaura-Nitai and Madan Mohan altar"
+              alt="Radha and Krishna adorned with garlands on the altar"
               className={`aspect-[4/5] rounded-2xl ${frame}`}
             />
             {/* Devotional Overlay Card */}
@@ -941,7 +941,7 @@ function Contact() {
           <div className="relative">
             <Parallax
               src={A.kirtan}
-              alt="Kirtan by the sacred ghats"
+              alt="Garlanded deities on a decorated altar"
               className={`aspect-[4/3] rounded-2xl ${frame}`}
             />
             <div className="absolute -bottom-4 right-4 rounded-xl border border-[#C59A52] bg-[#FFF9ED]/95 px-5 py-3 shadow-lg">

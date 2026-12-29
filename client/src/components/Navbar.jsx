@@ -104,7 +104,7 @@ export default function Navbar() {
             aria-label="Sri Sri Chintamoni Kunja Foundation home"
           >
             <img
-              src="/images/chintamoni-kunja-logo.png"
+              src="/assets/logo/logo-removebg-preview%20(1).webp"
               onError={(e) => {
                 e.currentTarget.onerror = null;
                 e.currentTarget.src = "/assets/logo/chintamoni-kunja-modern-logo.svg";

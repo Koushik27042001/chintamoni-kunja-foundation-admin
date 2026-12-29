@@ -34,7 +34,6 @@ const LINEAGE = [
   { name: "Sri Ramsundar Vidyalankar", role: "Sri Chintamoni Goswami, founder (1809)" },
   { name: "Succession of Revered Acharyas", role: "Sacred Lineage & Gurus of the Pariwar" },
 ];
-const EVENTS = [["Janmashtami", "Date to be announced"], ["Gaur Purnima", "Date to be announced"], ["Rath Yatra", "Date to be announced"]];
 
 const serif = { fontFamily: "'Cormorant Garamond','Playfair Display',serif" };
 const deva = { fontFamily: "'Noto Serif Devanagari',serif" };
@@ -651,13 +650,7 @@ function Events() {
             />
           </Reveal>
           <Reveal delay={0.1}>
-            <h3 className="text-3xl font-bold text-[#78372B]" style={serif}>Upcoming Events</h3>
-            <ul className="mt-4 divide-y divide-[#C59A52]/40 border-y border-[#C59A52]/40">
-              {EVENTS.map(([n, d]) => (
-                <li key={n} className="flex items-center justify-between py-4"><span className="text-xl font-semibold text-[#39251D]" style={serif}>{n}</span><span className="font-[Inter] text-xs text-[#D98232]">{d}</span></li>
-              ))}
-            </ul>
-            <div className="mt-5 overflow-hidden rounded-xl border border-[#C59A52] bg-black shadow-[0_0_0_6px_#FFF9ED,0_0_0_7px_rgba(197,154,82,.6)]">
+            <div className="overflow-hidden rounded-xl border border-[#C59A52] bg-black shadow-[0_0_0_6px_#FFF9ED,0_0_0_7px_rgba(197,154,82,.6)]">
               <video
                 controls
                 playsInline
